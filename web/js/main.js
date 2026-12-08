@@ -6,6 +6,7 @@ import { initHud } from './hud.js';
 import { initPhoto, pairs, lastErrs, dofCount, solving, startSolve } from './photo.js';
 import { initTube, setBodyMesh, refreshTunnel, tubeRect, rectShape } from './tube.js';
 import { initIO, copyState, saveState, pasteState } from './io.js';
+import { parseMapsLink, standAt } from './maplink.js';
 import { map, marker, initMap } from './map.js';
 import { path, parseGpx, setPath, initPath } from './path.js';
 import { sky, glamour, applyGlamour, applySky, initSky } from './sky.js';
@@ -30,7 +31,8 @@ const initTestApi = () => {
     align: () => ({ pairs, solving, dof: dofCount(), errs: lastErrs }),
     solve: startSolve,
     pois: (on, find) => { if (on != null) setPois(on); return poiState(find); },
-    copyState, pasteState, saveState };
+    copyState, pasteState, saveState,
+    streetView: (url) => { const sv = parseMapsLink(url); return sv && standAt(sv) && sv; } };
 
   // not behind TEST, so it works from the devtools console too
   window.__test = {

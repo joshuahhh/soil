@@ -7,6 +7,7 @@ import { overlayBlend, applyOverlayBlend, setOverlay, saveAlign, clearPairs, ove
   overlayBox, warpEl, svgEl } from './photo.js';
 import { setBodyMesh } from './tube.js';
 import { loadGpxFile, savePath } from './path.js';
+import { parseMapsLink, standAt } from './maplink.js';
 
 export { initIO, copyState, saveState, pasteState, saveFile };
 
@@ -193,9 +194,28 @@ const initSession = () => {
   });
   addEventListener('paste', (e) => {
     const t = e.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     const text = e.clipboardData && e.clipboardData.getData('text/plain');
-    if (!text || text.indexOf(STATE_TAG) < 0) return;
+    if (!text) return;
+    // the place search takes a street view link too
+    const search = t && t.closest && t.closest('.maplibregl-ctrl-geocoder');
+    if (!search && t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+    const sv = parseMapsLink(text);
+    if (sv) {
+      e.preventDefault();
+      if (search) t.blur();
+      standAt(sv);
+      return;
+    }
+    if (search) return;
+    if (/^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps)\//.test(text.trim())) {
+      toast('short links can\'t be read here: open it and paste the long one');
+      return;
+    }
+    if (/^https?:\/\/[^/]*google\.[^/]+\/maps/.test(text.trim())) {
+      toast('not a street view link');
+      return;
+    }
+    if (text.indexOf(STATE_TAG) < 0) return;
     e.preventDefault();
     pasteState(text);
   });

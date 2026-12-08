@@ -123,6 +123,19 @@ not a mix of two. The tile cache is left out — megabytes of bytes that
 re-download themselves, and skipping them keeps the blob to roughly the size of
 the photo.
 
+#### Street view links
+
+Paste a Google Maps Street View link (`⌘V` on the page, or into the place
+search) and the camera stands where the panorama was taken, looking the way it
+looks: the link's `@lat,lon,…,75y,12.47h,105.83t` is the vertical fov, the
+heading, and the tilt counted up from straight down. The `!1e1` in its
+`data=` is what marks it as street view; a 3d-map link has the same `@` shape
+with other meanings and is left alone. The `map_action=pano` form of Maps URLs
+works too. Links carry no height, so the eye goes 2.5 m above the mesh under
+it, re-measured each frame for 30 s as finer tiles land, until you move. That
+measure is a ray from above, so a panorama under a tree canopy lands on top of
+it. Short `maps.app.goo.gl` links can't be followed from the page.
+
 #### Dropped tracks
 
 Drop a `.gpx` on the window and the track is drawn twice: as a line on the

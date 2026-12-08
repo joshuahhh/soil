@@ -205,6 +205,7 @@ const keysFor = () => {
   g.push(['map', mapRows]);
   g.push(['session', [[K('⌘C ⌘V'), 'copy / paste the whole session'],
     [K('⌘S'), 'save it as a file'],
+    [K('⌘V') + ' a street view link', 'stand where it was taken'],
     ['drop a file', 'image → photo · .gpx → path · .obj → body · session .json → restore'], [K('?'), 'this']]]);
   if (version) g.push(['version', versionRows(version)]);
   return g;

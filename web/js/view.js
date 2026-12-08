@@ -12,7 +12,7 @@ import { stl, setStl } from './stl.js';
 import { poisOn, setPois, poiSettings } from './poi.js';
 
 export { initView, mode, inTube, viewName, defineMode, setMode, ortho, hug, setHug, saveView,
-  restoreView, keys, miniature, mipmaps, setMipmaps, clay, dragging };
+  restoreView, setOrtho, keys, miniature, mipmaps, setMipmaps, clay, dragging };
 
 // --- the view's mode -----------------------------------------------------
 // exactly one of: fly, follow (path.js), tunnel, tube, body (tube.js).
