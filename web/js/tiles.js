@@ -1,7 +1,8 @@
 import { QS } from './config.js';
 import { Module } from './engine.js';
 
-export { idbGet, idbPut, idbPutChecked, idbDel, clearTiles, fetchTile, initTiles };
+export { dbOpen, idbGet, idbPut, idbPutChecked, idbDel, takeInbox, clearTiles, fetchTile,
+  initTiles };
 
 // --- indexeddb byte cache -------------------------------------------------
 // 'tiles' rocktree bytes, 'tilemeta' their size and last use, 'app' the
@@ -96,6 +97,26 @@ const idbPutChecked = (key, value, store = 'app') => new Promise((res) => {
 const idbDel = (key, store = 'tiles') => {
   try { db.transaction(store, 'readwrite').objectStore(store).delete(key); } catch (e) {}
 };
+// what inbox.html left for this page, read and removed in one transaction.
+// a database of its own, so inbox.html needn't know this one's schema
+const takeInbox = (key) => new Promise((res) => {
+  try {
+    const r = indexedDB.open('soil-inbox', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('inbox');
+    r.onerror = () => res(undefined);
+    r.onsuccess = () => {
+      const d = r.result;
+      const st = d.transaction('inbox', 'readwrite').objectStore('inbox');
+      const g = st.get(key);
+      g.onsuccess = () => {
+        if (g.result !== undefined) st.delete(key);
+        res(g.result);
+        d.close();
+      };
+      g.onerror = () => { res(undefined); d.close(); };
+    };
+  } catch (e) { res(undefined); }
+});
 
 // --- tile cache lru -------------------------------------------------------
 // unbounded, the cache fills the quota and the gpx and photo writes in this

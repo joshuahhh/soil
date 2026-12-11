@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- the way in for another site's data (strava-atlas, for now). that site
+     opens this page with window.open and posts the data to it; this page
+     puts it in the 'soil-inbox' database and turns into index.html, which
+     takes it out on load.
+
+     it can't be index.html itself: the main page is cross-origin isolated
+     (coop: same-origin, for the pthread build), and coop severs the window
+     handle between it and any page from another origin, so nothing posted to
+     it would arrive. this page is the one in the origin that coi-serviceworker
+     leaves alone. it shares index.html's storage, so the handoff is a write
+     here and a read there.
+
+     protocol: this page posts { type: 'soil-inbox-ready' } to its opener;
+     the opener answers with { type: 'soil-inbox', gpx: { name, text } } -->
+<meta charset="utf-8">
+<title>soil</title>
+<style>
+  body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center;
+    font: 13px/1.4 -apple-system, system-ui, sans-serif; color: #888; background: #111; }
+</style>
+<div id="msg">waiting for the track…</div>
+<script>
+(() => {
+  // exact origins, plus any localhost one for development (prusik's are *.localhost)
+  const SENDERS = ['https://strava-atlas.herokuapp.com'];
+  const allowed = (o) => SENDERS.includes(o)
+    || /^https?:\/\/(([\w-]+\.)*localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+  const go = () => location.replace('./');
+
+  // opened by hand, or the opener is gone: there is nothing to wait for
+  if (!window.opener) { console.log('inbox: no opener, nothing to wait for'); go(); return; }
+
+  const put = (key, value) => new Promise((res, rej) => {
+    const r = indexedDB.open('soil-inbox', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('inbox');
+    r.onerror = () => rej(r.error);
+    r.onsuccess = () => {
+      const tx = r.result.transaction('inbox', 'readwrite');
+      tx.objectStore('inbox').put(value, key);
+      tx.oncomplete = () => { r.result.close(); res(); };
+      tx.onabort = () => rej(tx.error);
+    };
+  });
+
+  addEventListener('message', async (e) => {
+    if (e.source !== window.opener || !allowed(e.origin)) {
+      console.log('inbox: ignoring a message from', e.origin);
+      return;
+    }
+    const m = e.data;
+    if (!m || m.type !== 'soil-inbox' || !m.gpx) return;
+    const name = (m.gpx.name || 'track').replace(/[\/\\]/g, '-');
+    try {
+      await put('gpx', new File([m.gpx.text], name + '.gpx', { type: 'application/gpx+xml' }));
+    } catch (err) {
+      console.warn('inbox: could not store the track', err);
+      document.getElementById('msg').textContent = 'could not store the track — see the console';
+      return;
+    }
+    console.log(`inbox: stored '${name}' from ${e.origin}`);
+    go();
+  });
+  window.opener.postMessage({ type: 'soil-inbox-ready' }, '*');
+  // the sender may have to download the track first; past this, it isn't coming
+  setTimeout(() => { console.log('inbox: gave up waiting'); go(); }, 30000);
+})();
+</script>

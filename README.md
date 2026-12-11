@@ -136,6 +136,25 @@ it, re-measured each frame for 30 s as finer tiles land, until you move. That
 measure is a ray from above, so a panorama under a tree canopy lands on top of
 it. Short `maps.app.goo.gl` links can't be followed from the page.
 
+#### Tracks from strava-atlas
+
+[strava-atlas](https://github.com/joshuahhh/strava-atlas) has a "view in soil"
+link on each activity, which opens soil with that ride loaded as if its gpx had
+been dropped (full resolution, with elevations, when atlas has the streams),
+and the camera following it from the start.
+
+It can't just post the ride to `index.html`. The main page is cross-origin
+isolated, and `Cross-Origin-Opener-Policy: same-origin` severs the window
+handle between it and any page from another origin, so a message sent to it
+never arrives. So the ride goes in through `inbox.html`, the one page in the
+origin that `coi-serviceworker.js` leaves without the isolation headers: atlas
+opens it, it posts `soil-inbox-ready` back to its opener, atlas answers with the
+gpx, and the inbox writes it to a small `soil-inbox` database and replaces
+itself with `index.html`, which takes it out on load. Senders are checked
+against an allowlist in `inbox.html` (the heroku origin, plus any localhost).
+Run atlas with `VITE_SOIL_URL=http://localhost:8000/` to point it at a local
+build.
+
 #### Dropped tracks
 
 Drop a `.gpx` on the window and the track is drawn twice: as a line on the

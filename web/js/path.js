@@ -1,15 +1,15 @@
 import { TEST, S, loadStore, saveStore } from './config.js';
 import { D2R, planetR, vsub, vmul, vadd, vdot, vcross, vnorm, geoUpV, geoNorthV, smoothSpine,
   makeSpine, spineAt, rawAt, spineLatLon, spineHeading, nearestS } from './math.js';
-import { idbGet, idbPutChecked, idbDel } from './tiles.js';
-import { view, canvas } from './engine.js';
+import { dbOpen, idbGet, idbPutChecked, idbDel, takeInbox } from './tiles.js';
+import { view, canvas, posed } from './engine.js';
 import { keys, mode, ortho, hug, setHug, defineMode, setMode } from './view.js';
 import { stopSolve } from './photo.js';
 import { updateHint, percent, bindRange, bindCheck } from './hud.js';
 import { map } from './map.js';
 
 export { path, parseGpx, pushPath, savePath, setPath, loadGpxFile, spine, buildSpine, debugSmooth,
-  setDebugSmooth, setFollow, toggleFollow, followStep, initPath };
+  setDebugSmooth, setFollow, toggleFollow, followStep, flyPending, flyToPathStart, initPath };
 
 // --- dropped track (gpx) --------------------------------------------------
 let path = null;   // { name, segs: [[{lat, lon, ele}, ...], ...], pts, km }
@@ -142,10 +142,15 @@ const fitPath = () => {
   S.following = false; // the map is showing the track now, not the camera
   map.fitBounds(b, { padding: 40, animate: false, maxZoom: 16 });
 };
+// asked for before the engine has restored the saved pose (inbox.html's track,
+// taken on load), which would undo it: the engine flies once it has
+let flyPending = null; // the call's options
 // the file's altitude is enough to clear the ground while the mesh streams in;
 // the hug then brings the camera down to 50 m over it
-const flyToPathStart = () => {
-  if (!path || !view.ready()) return;
+const flyToPathStart = ({ follow = false } = {}) => {
+  if (!path) return;
+  if (!posed) { console.log('path: flying to the start once the view is posed'); flyPending = { follow }; return; }
+  flyPending = null;
   const seg = path.segs[0];
   const a = seg[0];
   const b = seg[Math.min(seg.length - 1, 20)];
@@ -157,6 +162,7 @@ const flyToPathStart = () => {
   updateHint();
   S.following = true;
   canvas.focus();
+  if (follow) setFollow(true);
 };
 
 let styleControls = []; // bound in initPath
@@ -204,13 +210,13 @@ const clearPath = () => {
   canvas.focus();
 };
 
-const loadGpxFile = async (file) => {
+const loadGpxFile = async (file, { follow = false } = {}) => {
   const parsed = parseGpx(await file.text());
   if (!parsed) { alert('could not read a track out of ' + file.name); return; }
   if (!parsed.name) parsed.name = file.name.replace(/\.gpx$/i, '');
   setPath(parsed, true);
   fitPath();
-  flyToPathStart();
+  flyToPathStart({ follow });
   const stored = await idbPutChecked('gpx-file', file);
   // a later drop may own the store by now
   if (path === parsed) { path.saved = stored; refreshPathPanel(); }
@@ -434,7 +440,7 @@ const initPath = () => {
     bindCheck('pathdrape', pathStyle, 'drape', restyle),
   ];
   pathEls.fit.addEventListener('click', fitPath);
-  pathEls.go.addEventListener('click', flyToPathStart);
+  pathEls.go.addEventListener('click', () => flyToPathStart());
   pathEls.follow.addEventListener('click', toggleFollow);
 
   // not in test mode: a capture mustn't depend on what the last session dropped
@@ -444,6 +450,13 @@ const initPath = () => {
     if (saved && saved.style) Object.assign(pathStyle, saved.style);
     if (saved && saved.follow) Object.assign(fol, saved.follow, { heading: null, alt: null });
     refreshPathPanel();
+    // a track handed over by another site (inbox.html) replaces this one, as a drop would
+    const incoming = await takeInbox('gpx');
+    if (incoming) {
+      await dbOpen; // loadGpxFile stores it as the dropped file
+      loadGpxFile(incoming, { follow: true });
+      return;
+    }
     const file = await idbGet('gpx-file', 'app');
     if (!file) return;
     const parsed = parseGpx(await file.text());

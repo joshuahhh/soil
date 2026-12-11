@@ -26,6 +26,11 @@ if (typeof window === 'undefined') {
         if (r.cache === "only-if-cached" && r.mode !== "same-origin") {
             return;
         }
+        // soil: inbox.html is how other sites hand data in, over a window
+        // handle that the isolation headers would sever. leave it as served
+        if (r.mode === "navigate" && new URL(r.url).pathname.endsWith("/inbox.html")) {
+            return;
+        }
 
         const request = (coepCredentialless && r.mode === "no-cors")
             ? new Request(r, {
