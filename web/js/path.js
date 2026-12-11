@@ -3,7 +3,8 @@ import { D2R, planetR, vsub, vmul, vadd, vdot, vcross, vnorm, geoUpV, geoNorthV,
   makeSpine, spineAt, rawAt, spineLatLon, spineHeading, nearestS } from './math.js';
 import { idbGet, idbPutChecked, idbDel } from './tiles.js';
 import { view, canvas } from './engine.js';
-import { keys, mode, ortho, defineMode, setMode } from './view.js';
+import { keys, mode, ortho, hug, setHug, defineMode, setMode } from './view.js';
+import { stopSolve } from './photo.js';
 import { updateHint, percent, bindRange, bindCheck } from './hud.js';
 import { map } from './map.js';
 
@@ -141,7 +142,8 @@ const fitPath = () => {
   S.following = false; // the map is showing the track now, not the camera
   map.fitBounds(b, { padding: 40, animate: false, maxZoom: 16 });
 };
-// the file's altitude is enough to clear the ground while the mesh streams in
+// the file's altitude is enough to clear the ground while the mesh streams in;
+// the hug then brings the camera down to 50 m over it
 const flyToPathStart = () => {
   if (!path || !view.ready()) return;
   const seg = path.segs[0];
@@ -150,6 +152,9 @@ const flyToPathStart = () => {
   const heading = Math.atan2((b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180),
     b.lat - a.lat) * 180 / Math.PI;
   view.setPose(a.lat, a.lon, (Number.isFinite(a.ele) ? a.ele : 0) + 400, heading, -20);
+  if (setHug(true)) stopSolve(); // the two fight over altitude — see startSolve
+  if (hug) view.setFollowHeight(50);
+  updateHint();
   S.following = true;
   canvas.focus();
 };
@@ -205,6 +210,7 @@ const loadGpxFile = async (file) => {
   if (!parsed.name) parsed.name = file.name.replace(/\.gpx$/i, '');
   setPath(parsed, true);
   fitPath();
+  flyToPathStart();
   const stored = await idbPutChecked('gpx-file', file);
   // a later drop may own the store by now
   if (path === parsed) { path.saved = stored; refreshPathPanel(); }

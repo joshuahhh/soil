@@ -787,6 +787,9 @@ struct EarthView {
 	// the held height above the mesh (or the radial gap to the tube wall),
 	// meters; nan until the hug has locked. for the hud's readout
 	double getFollowHeight() { return follow_height; }
+	// set while the mesh below is still unmeasured, the hug eases down (or
+	// up) onto it once it lands, instead of locking wherever the camera is
+	void setFollowHeight(double h) { follow_height = h; }
 
 	// ortho zoom: dolly along the boresight, which scales the derived view
 	// extent by exactly 1/factor while the screen center stays put. leaves
@@ -1103,6 +1106,7 @@ EMSCRIPTEN_BINDINGS(earth) {
 		.function("setAirplane", &EarthView::setAirplane)
 		.function("setTerrainFollow", &EarthView::setTerrainFollow)
 		.function("getFollowHeight", &EarthView::getFollowHeight)
+		.function("setFollowHeight", &EarthView::setFollowHeight)
 		.function("orbit", &EarthView::orbit)
 		.function("zoomOrtho", &EarthView::zoomOrtho)
 		.function("panOrtho", &EarthView::panOrtho)
