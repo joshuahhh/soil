@@ -210,6 +210,13 @@ heading*, so rounding a bend carries the camera with it and you keep looking at
 the same shoulder of the trail), and R/F change the standoff distance. A/D do
 nothing — on rails there is nowhere sideways to go.
 
+The panel's *fly to start* (and every drop) puts the camera where follow mode
+would open at the first point, off the rails. The ground there may not be
+known yet — a file without elevations, a start the mesh hasn't reached — so
+until you move it the camera is re-posed as the mesh and the drape land,
+starting from 9 km straight above when nothing is drawn under the start at
+all.
+
 Where you are is marked in three places while riding: a disc on the line
 itself in the 3d view, a dot on the map, and a distance in the panel. The 3d
 disc is the same quad the ribbon is made of, carved into a circle by the

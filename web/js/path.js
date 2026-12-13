@@ -3,8 +3,7 @@ import { D2R, planetR, vsub, vmul, vadd, vdot, vcross, vnorm, geoUpV, geoNorthV,
   makeSpine, spineAt, rawAt, spineLatLon, spineHeading, nearestS } from './math.js';
 import { dbOpen, idbGet, idbPutChecked, idbDel, takeInbox } from './tiles.js';
 import { view, canvas, posed } from './engine.js';
-import { keys, mode, ortho, hug, setHug, defineMode, setMode } from './view.js';
-import { stopSolve } from './photo.js';
+import { keys, mode, ortho, holdPose, defineMode, setMode } from './view.js';
 import { updateHint, percent, bindRange, bindCheck } from './hud.js';
 import { map } from './map.js';
 
@@ -145,24 +144,22 @@ const fitPath = () => {
 // asked for before the engine has restored the saved pose (inbox.html's track,
 // taken on load), which would undo it: the engine flies once it has
 let flyPending = null; // the call's options
-// the file's altitude is enough to clear the ground while the mesh streams in;
-// the hug then brings the camera down to 50 m over it
+// the view follow mode opens on at the start, riding it or not
 const flyToPathStart = ({ follow = false } = {}) => {
-  if (!path) return;
+  if (!path || !spine) return;
   if (!posed) { console.log('path: flying to the start once the view is posed'); flyPending = { follow }; return; }
   flyPending = null;
-  const seg = path.segs[0];
-  const a = seg[0];
-  const b = seg[Math.min(seg.length - 1, 20)];
-  const heading = Math.atan2((b.lon - a.lon) * Math.cos(a.lat * Math.PI / 180),
-    b.lat - a.lat) * 180 / Math.PI;
-  view.setPose(a.lat, a.lon, (Number.isFinite(a.ele) ? a.ele : 0) + 400, heading, -20);
-  if (setHug(true)) stopSolve(); // the two fight over altitude — see startSolve
-  if (hug) view.setFollowHeight(50);
-  updateHint();
-  S.following = true;
-  canvas.focus();
-  if (follow) setFollow(true);
+  fol.s = 0;
+  fol.heading = fol.alt = null;
+  // already on the rails, the next frame poses it; refused (the tube), it flies free
+  if (follow || mode === 'follow') setFollow(true, { s: 0 });
+  if (mode === 'follow') { S.following = true; canvas.focus(); return; }
+  const t = followTarget(0);
+  holdPose(() => {
+    if (!spine) return null;
+    const t = followTarget(0);
+    return t.alt === null ? null : followPose(t.aim, t.heading || 0, t.alt);
+  }, { ...t.aim, heading: t.heading || 0 });
 };
 
 let styleControls = []; // bound in initPath
@@ -269,7 +266,8 @@ const followSpan = () => {
 const winFor = (frac, span) =>
   Math.min(SMOOTH_MAX, Math.max(SMOOTH_MIN, frac * span));
 // drape-measured altitudes win outright over the file's: averaging the two
-// parks the target inside the hillside
+// parks the target inside the hillside. with neither, whatever mesh is drawn
+// under the point, however coarse
 const spineAlt = (s) => {
   const at = (j) => Math.round(rawAt(spine, s + j * 25).idx);
   let sum = 0, n = 0;
@@ -282,7 +280,46 @@ const spineAlt = (s) => {
     const e = spine.raw[at(j)].ele;
     if (Number.isFinite(e)) { sum += e; n++; }
   }
-  return n ? sum / n : null;
+  if (n) return sum / n;
+  const p = rawAt(spine, s);
+  const g = view.groundAlt(p.lat, p.lon);
+  return Number.isFinite(g) ? g : null;
+};
+// where the follow camera aims at s, before any easing: the point on the
+// smoothed track, the heading there (null where it has none) and the altitude
+const followTarget = (s, span = followSpan()) => {
+  // the spine runs a hair shorter than the raw track, so s is scaled across
+  const sSpine = s * (spine.len / Math.max(1, spine.rawLen));
+  const aimSm = smoothed('aim', winFor(AIM_SMOOTH_FRAC, span));
+  const headSm = smoothed('head', winFor(HEAD_SMOOTH_FRAC, span));
+  return {
+    aim: spineLatLon(spine, spineAt(spine, sSpine, aimSm)),
+    heading: spineHeading(spine, sSpine, headSm, winFor(CHORD_FRAC, span)),
+    alt: spineAlt(s),
+  };
+};
+// the chase camera on a target at aim: fol.dist back, fol.el up and fol.az
+// round from heading. null when it can't look at it
+const followPose = (aim, heading, alt) => {
+  const lat = aim.lat * D2R, lon = aim.lon * D2R;
+  const up = geoUpV(lat, lon), north = geoNorthV(lat, lon), east = vcross(north, up);
+  const bearing = (heading + fol.az) * D2R;
+  const horiz = vadd(vmul(north, Math.cos(bearing)), vmul(east, Math.sin(bearing)));
+  const target = vmul(up, planetR + alt);
+  const el = fol.el * D2R;
+  const eye = vadd(target, vadd(vmul(horiz, -fol.dist * Math.cos(el)),
+    vmul(up, fol.dist * Math.sin(el))));
+  // the aim is recomputed at the eye: the planet curves between eye and target
+  const r = Math.hypot(eye[0], eye[1], eye[2]);
+  const eu = vmul(eye, 1 / r);
+  const clamp1 = (v) => Math.min(1, Math.max(-1, v));
+  const clat = Math.asin(clamp1(eu[2])), clon = Math.atan2(eu[1], eu[0]);
+  const v = vnorm(vsub(target, eye));
+  if (!v) return null;
+  const cnorth = geoNorthV(clat, clon), ceast = vcross(cnorth, eu);
+  return { lat: clat / D2R, lon: clon / D2R, alt: r - planetR,
+    heading: Math.atan2(vdot(v, ceast), vdot(v, cnorth)) / D2R,
+    tilt: Math.asin(clamp1(vdot(v, eu))) / D2R };
 };
 // --- debug: draw what the camera is actually following ---------------------
 let debugSmooth = false;
@@ -306,9 +343,10 @@ const setDebugSmooth = (on) => {
 };
 
 const followHooks = {
-  enter: () => {
+  // s: where to start riding; by default where the camera is
+  enter: ({ s } = {}) => {
     fol.heading = fol.alt = null; // don't ease out of a stale value
-    fol.s = nearestS(spine, view.getPose());
+    fol.s = s ?? nearestS(spine, view.getPose());
     S.following = true; // let the map track the camera along
     canvas.focus();
     refreshPathPanel();
@@ -322,10 +360,10 @@ const followHooks = {
   },
 };
 // only from free flight: not inside the tube or the tunnel
-const setFollow = (on) => {
+const setFollow = (on, opts) => {
   if (on && (!spine || !view.ready() || (mode !== 'fly' && mode !== 'follow'))) on = false;
   if (on === (mode === 'follow')) { refreshPathPanel(); return; }
-  setMode(on ? 'follow' : 'fly');
+  setMode(on ? 'follow' : 'fly', opts);
 };
 const toggleFollow = () => setFollow(mode !== 'follow');
 
@@ -357,13 +395,8 @@ const followStep = (dt, slow) => {
     fol.dist = Math.min(50000, Math.max(15, fol.dist / f));
   }
 
-  const aimWin = winFor(AIM_SMOOTH_FRAC, span);
-  const headWin = winFor(HEAD_SMOOTH_FRAC, span);
-  const chord = winFor(CHORD_FRAC, span);
-  const aimSm = smoothed('aim', aimWin), headSm = smoothed('head', headWin);
-  // the spine runs a hair shorter than the raw track, so s is scaled across
-  const sSpine = fol.s * (spine.len / Math.max(1, spine.rawLen));
-  const h = spineHeading(spine, sSpine, headSm, chord);
+  const t = followTarget(fol.s, span);
+  const h = t.heading;
   if (h !== null) {
     if (fol.heading === null) fol.heading = h;
     else {
@@ -372,7 +405,7 @@ const followStep = (dt, slow) => {
       fol.heading += d * (1 - Math.exp(-dt / FOLLOW_TURN_TAU));
     }
   }
-  const a = spineAlt(fol.s);
+  const a = t.alt;
   if (a !== null)
     fol.alt = fol.alt === null ? a
       : fol.alt + (a - fol.alt) * (1 - Math.exp(-dt / FOLLOW_ALT_TAU));
@@ -383,26 +416,8 @@ const followStep = (dt, slow) => {
   setCursor(ll);
   view.setPathCursorIndex(ll.idx);
   // but the camera aims down the smoothed copy, so it doesn't shake
-  const aim = spineLatLon(spine, spineAt(spine, sSpine, aimSm));
-  const lat = aim.lat * D2R, lon = aim.lon * D2R;
-  const up = geoUpV(lat, lon), north = geoNorthV(lat, lon), east = vcross(north, up);
-  const bearing = ((fol.heading || 0) + fol.az) * D2R;
-  const horiz = vadd(vmul(north, Math.cos(bearing)), vmul(east, Math.sin(bearing)));
-  const target = vmul(up, planetR + (fol.alt || 0));
-  const el = fol.el * D2R;
-  const eye = vadd(target, vadd(vmul(horiz, -fol.dist * Math.cos(el)),
-    vmul(up, fol.dist * Math.sin(el))));
-  // the aim is recomputed at the eye: the planet curves between eye and target
-  const r = Math.hypot(eye[0], eye[1], eye[2]);
-  const eu = vmul(eye, 1 / r);
-  const clamp1 = (v) => Math.min(1, Math.max(-1, v));
-  const clat = Math.asin(clamp1(eu[2])), clon = Math.atan2(eu[1], eu[0]);
-  const v = vnorm(vsub(target, eye));
-  if (!v) return;
-  const cnorth = geoNorthV(clat, clon), ceast = vcross(cnorth, eu);
-  view.setPose(clat / D2R, clon / D2R, r - planetR,
-    Math.atan2(vdot(v, ceast), vdot(v, cnorth)) / D2R,
-    Math.asin(clamp1(vdot(v, eu))) / D2R);
+  const p = followPose(t.aim, fol.heading || 0, fol.alt || 0);
+  if (p) view.setPose(p.lat, p.lon, p.alt, p.heading, p.tilt);
 };
 
 const initPath = () => {

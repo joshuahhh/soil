@@ -11,7 +11,7 @@ import { sky, glamour, applySky, applyGlamour } from './sky.js';
 import { stl, setStl } from './stl.js';
 import { poisOn, setPois, poiSettings } from './poi.js';
 
-export { initView, mode, inTube, viewName, defineMode, setMode, ortho, hug, setHug, saveView,
+export { initView, mode, inTube, viewName, defineMode, setMode, ortho, hug, setHug, holdPose, saveView,
   restoreView, setOrtho, keys, miniature, mipmaps, setMipmaps, clay, dragging };
 
 // --- the view's mode -----------------------------------------------------
@@ -62,6 +62,43 @@ const setHug = (on) => {
   hug = on;
   view.setTerrainFollow(on);
   return true;
+};
+
+// --- a jump whose height waits on the ground ------------------------------
+// (a street view link, a track's start.) place() gives the pose, or null while
+// the mesh it measures isn't drawn; it is reapplied each frame as tiles land,
+// until the camera is moved, the mode changes or HOLD_MS pass
+const HOLD_MS = 30000;
+// what null starts at: above every summit over the spot, looking down, so the
+// column under it loads
+const LOOKOUT = 9000;
+let held = null; // { place, until, mode, set }
+const holdApply = (p) => {
+  view.setPose(p.lat, p.lon, p.alt, p.heading, p.tilt);
+  held.set = view.getPose();
+};
+const holdStep = () => {
+  if (!held) return;
+  const p = view.getPose(), s = held.set;
+  const moved = mode !== held.mode
+    || Math.abs(p.lat - s.lat) > 1e-7 || Math.abs(p.lon - s.lon) > 1e-7
+    || Math.abs(p.alt - s.alt) > 0.01 || Math.abs(p.heading - s.heading) > 0.01
+    || Math.abs(p.tilt - s.tilt) > 0.01;
+  if (moved || performance.now() > held.until) { held = null; return; }
+  const next = held.place();
+  if (next && (Math.abs(next.alt - p.alt) > 0.02 || Math.abs(next.tilt - p.tilt) > 0.01)) holdApply(next);
+  requestAnimationFrame(holdStep);
+};
+// over: { lat, lon, heading } for the lookout
+const holdPose = (place, over) => {
+  if (setHug(false)) updateHint(); // it would hold the height it had when it was turned on
+  const first = !held;
+  held = { place, until: performance.now() + HOLD_MS, mode };
+  holdApply(place() || { ...over, alt: LOOKOUT, tilt: -89 });
+  S.following = true;
+  S.followVel = S.prevMark = null; // a jump, not motion: don't lead the ease
+  canvas.focus();
+  if (first) requestAnimationFrame(holdStep);
 };
 
 // --- the saved view -------------------------------------------------------

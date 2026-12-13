@@ -1,6 +1,5 @@
-import { S } from './config.js';
 import { view, canvas } from './engine.js';
-import { mode, setOrtho, setHug } from './view.js';
+import { mode, setOrtho, holdPose } from './view.js';
 import { setFollow } from './path.js';
 import { toast } from './hud.js';
 
@@ -40,44 +39,16 @@ const parseMapsLink = (text) => {
 
 // a street view camera rides about this high
 const EYE = 2.5;
-// with nothing drawn under the spot yet: above every summit, looking down, so
-// the column under it loads
-const LOOKOUT = 9000;
-
-// the ground is re-measured each frame as finer tiles land, until the camera
-// is moved or this long has passed
-const SNAP_MS = 30000;
-let snap = null;
-const snapStep = () => {
-  if (!snap) return;
-  const p = view.getPose();
-  const moved = Math.abs(p.lat - snap.set.lat) > 1e-7 || Math.abs(p.lon - snap.set.lon) > 1e-7
-    || Math.abs(p.alt - snap.set.alt) > 0.01 || Math.abs(p.tilt - snap.set.tilt) > 0.01;
-  if (moved || performance.now() > snap.until) { snap = null; return; }
-  const g = view.groundAlt(snap.lat, snap.lon);
-  if (Number.isFinite(g) && Math.abs(g + EYE - p.alt) > 0.02) pose(g + EYE, snap.tilt);
-  requestAnimationFrame(snapStep);
-};
-const pose = (alt, tilt) => {
-  view.setPose(snap.lat, snap.lon, alt, snap.heading, tilt);
-  snap.set = view.getPose();
-};
 
 const standAt = (sv) => {
   if (!view.ready()) return false;
   if (mode === 'follow') setFollow(false); // else the rails put the camera straight back
   setOrtho(false);
-  setHug(false); // it would hold the height it had when it was turned on
   view.setRoll(0);
   view.setFov(sv.fov);
-  const first = !snap;
-  snap = { ...sv, until: performance.now() + SNAP_MS };
-  const g = view.groundAlt(sv.lat, sv.lon);
-  if (Number.isFinite(g)) pose(g + EYE, sv.tilt);
-  else pose(LOOKOUT, -89);
-  S.following = true;
-  S.followVel = S.prevMark = null; // a jump, not motion: don't lead the ease
-  if (first) requestAnimationFrame(snapStep);
-  canvas.focus();
+  holdPose(() => {
+    const g = view.groundAlt(sv.lat, sv.lon);
+    return Number.isFinite(g) ? { ...sv, alt: g + EYE } : null;
+  }, sv);
   return true;
 };
