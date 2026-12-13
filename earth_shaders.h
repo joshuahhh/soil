@@ -271,10 +271,16 @@ void main() {
 	vec2 d = sb - sa;
 	vec4 p = end < 0.5 ? a : b;
 	vec2 off;
-	// a degenerate segment is a join patch: an axis-aligned square, using
-	// the two corner bits as its two signs
-	if (dot(d, d) < 1e-8) { v_corner = vec2(end * 2.0 - 1.0, side); off = v_corner * (0.5 * width); }
-	else { v_corner = vec2(0.0); off = normalize(vec2(-d.y, d.x)) * (side * 0.5 * width); }
+	// a degenerate segment is a join patch (or the cursor): a square, using
+	// the two corner bits as its two signs. tested on the inputs, which are
+	// bit-identical: the projected length came out a hair off zero in some
+	// frames and not others, and those frames drew nothing
+	if (pos_a == pos_b) { v_corner = vec2(end * 2.0 - 1.0, side); off = v_corner * (0.5 * width); }
+	else {
+		v_corner = vec2(0.0);
+		float l = length(d);
+		off = l > 0.0 ? vec2(-d.y, d.x) / l * (side * 0.5 * width) : vec2(0.0);
+	}
 	p.xy += off / half_vp * p.w;
 	p.z -= bias * p.w;
 	gl_Position = p;
@@ -295,10 +301,14 @@ out vec4 frag_color;
 void main() {
 	float a = color.a;
 	vec3 rgb = color.rgb;
+	float d = length(v_corner); // 0 along a segment
 	if (round_dot) {
-		float d = length(v_corner);
 		a *= 1.0 - smoothstep(0.8, 1.0, d);
 		rgb = mix(vec3(1.0), rgb, smoothstep(0.46, 0.56, d));
+	} else {
+		// a join is a disc the line's width: a square's corners stuck out
+		// past the edges of a diagonal run. faded over its last pixel
+		a *= clamp((1.0 - d) / max(fwidth(d), 1e-6), 0.0, 1.0);
 	}
 	if (a <= 0.0) discard;
 	frag_color = vec4(rgb, a);

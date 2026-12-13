@@ -926,7 +926,7 @@ inline void renderDofInit(render_ctx_t &ctx) {
 // this corner belongs to (0/1), and which side of the line it is on (-1/+1).
 // both ends are on every vertex because the sideways push is perpendicular to
 // the *projected* segment, which neither endpoint knows on its own.
-// a degenerate quad (pos_a == pos_b) is a join: the square patch that fills
+// a degenerate quad (pos_a == pos_b) is a join: the round patch that fills
 // the wedge two segments leave open at a bend.
 inline void renderPathInit(render_ctx_t &ctx) {
 	auto &p = ctx.path;
@@ -1003,7 +1003,7 @@ inline void renderPathCursorDraw(render_ctx_t &ctx, const float *transform16, co
 	glDisable(GL_CULL_FACE);
 	glDepthMask(GL_FALSE);
 	glEnable(GL_BLEND);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
 	glDrawArrays(GL_TRIANGLES, 0, 6);
 	glDisable(GL_BLEND);
 	glDepthMask(GL_TRUE);
@@ -1031,7 +1031,9 @@ inline void renderPathDraw(render_ctx_t &ctx, const float *transform16, const fl
 	glDisable(GL_CULL_FACE);
 	glDepthMask(GL_FALSE);
 	glEnable(GL_BLEND);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	// destination alpha kept at 1: blended down, the page compositor showed
+	// the canvas through it, lighter
+	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
 	glDrawArrays(GL_TRIANGLES, 0, p.vert_count);
 	glDisable(GL_BLEND);
 	glDepthMask(GL_TRUE);

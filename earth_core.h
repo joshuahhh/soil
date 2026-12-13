@@ -726,7 +726,7 @@ struct earth_core_t {
 		}
 	}
 
-	// build the ribbon: a quad per segment, plus a square patch at each
+	// build the ribbon: a quad per segment, plus a round patch at each
 	// interior point to fill the wedge a bend leaves open between two quads
 	// (the shader tells them apart by the quad being degenerate). the
 	// sideways offset happens in the vertex shader, in screen pixels, so
