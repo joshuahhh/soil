@@ -207,13 +207,13 @@ const clearPath = () => {
   canvas.focus();
 };
 
-const loadGpxFile = async (file, { follow = false } = {}) => {
+const loadGpxFile = async (file) => {
   const parsed = parseGpx(await file.text());
   if (!parsed) { alert('could not read a track out of ' + file.name); return; }
   if (!parsed.name) parsed.name = file.name.replace(/\.gpx$/i, '');
   setPath(parsed, true);
   fitPath();
-  flyToPathStart({ follow });
+  flyToPathStart({ follow: true });
   const stored = await idbPutChecked('gpx-file', file);
   // a later drop may own the store by now
   if (path === parsed) { path.saved = stored; refreshPathPanel(); }
@@ -469,7 +469,7 @@ const initPath = () => {
     const incoming = await takeInbox('gpx');
     if (incoming) {
       await dbOpen; // loadGpxFile stores it as the dropped file
-      loadGpxFile(incoming, { follow: true });
+      loadGpxFile(incoming);
       return;
     }
     const file = await idbGet('gpx-file', 'app');
