@@ -844,6 +844,41 @@ struct EarthView {
 		if (!earth.ready()) return val::null();
 		if (earth.raycast(rayOrigin(camera.direction), camera.direction, hit) == earth_core_t::raycast_miss)
 			return val::null();
+		return hitVal(hit);
+	}
+
+	// the ray through a point of the viewport, in normalized device
+	// coordinates (-1..1, +y up), with the basis lookAt derives (right =
+	// direction x up, view-up = right x direction). in ortho the rays are
+	// parallel, and start well behind the eye's plane: the parallel beam
+	// draws what is behind it too (see the ortho clip range)
+	bool viewportRay(double nx, double ny, Vector3d &origin, Vector3d &dir) {
+		int w, h;
+		emscripten_webgl_get_drawing_buffer_size(gl, &w, &h);
+		if (w <= 0 || h <= 0) return false;
+		Vector3d world_up = AngleAxisd(camera.roll, camera.direction)
+			* camera.eye.normalized();
+		Vector3d right = camera.direction.cross(world_up);
+		if (right.norm() < 1e-9) return false; // looking straight down the axis
+		right.normalize();
+		Vector3d up = right.cross(camera.direction).normalized();
+		auto aspect = (double)w / h;
+		if (camera.ortho) {
+			auto e = camera.ortho_extent;
+			dir = camera.direction;
+			origin = camera.eye + right * (nx * e * aspect) + up * (ny * e)
+				- dir * (20000.0 + 2.0 * e * sqrt(1.0 + aspect * aspect));
+			return true;
+		}
+		auto t = tan(camera.fov / 2.0);
+		dir = (camera.direction + right * (nx * t * aspect) + up * (ny * t)).normalized();
+		origin = rayOrigin(dir);
+		return true;
+	}
+	// a hit as the host reads it: spherical lat/lon/alt, so the host can
+	// rebuild the exact ecef point as geoUp(lat,lon)*(R+alt), and meters
+	// from the eye
+	val hitVal(const Vector3d &hit) {
 		auto r = hit.norm();
 		val o = val::object();
 		o.set("lat", asin(hit.z() / r) * 180.0 / M_PI);
@@ -853,37 +888,20 @@ struct EarthView {
 		return o;
 	}
 
-	// the same pick through an arbitrary point of the viewport, in normalized
-	// device coordinates (-1..1, +y up). perspective only — the host's point-
-	// pair alignment is a pinhole fit, and neither a parallel projection nor
-	// the rolled tube's warp is one. the reported lat/lon/alt is spherical, so
-	// the host can rebuild the exact ecef point as geoUp(lat,lon)*(R+alt)
+	// the pick through a point of the viewport (ndc), perspective only: the
+	// host's point-pair alignment is a pinhole fit, and neither a parallel
+	// projection nor the rolled tube's warp is one
 	val pickNdc(double nx, double ny) {
-		if (!earth.ready() || camera.ortho || earth.tube.on) return val::null();
-		int w, h;
-		emscripten_webgl_get_drawing_buffer_size(gl, &w, &h);
-		if (w <= 0 || h <= 0) return val::null();
-		// the frustum ray, built from the same basis lookAt derives (right =
-		// direction x up, view-up = right x direction)
-		Vector3d world_up = AngleAxisd(camera.roll, camera.direction)
-			* camera.eye.normalized();
-		Vector3d right = camera.direction.cross(world_up);
-		if (right.norm() < 1e-9) return val::null(); // looking straight down the axis
-		right.normalize();
-		Vector3d up = right.cross(camera.direction).normalized();
-		auto t = tan(camera.fov / 2.0);
-		Vector3d dir = (camera.direction + right * (nx * t * ((double)w / h))
-			+ up * (ny * t)).normalized();
-		Vector3d hit;
-		if (earth.raycast(rayOrigin(dir), dir, hit) == earth_core_t::raycast_miss)
-			return val::null();
-		auto r = hit.norm();
-		val o = val::object();
-		o.set("lat", asin(hit.z() / r) * 180.0 / M_PI);
-		o.set("lon", atan2(hit.y(), hit.x()) * 180.0 / M_PI);
-		o.set("alt", r - planetRadius());
-		o.set("dist", (hit - camera.eye).norm());
-		return o;
+		if (camera.ortho) return val::null();
+		return pickAt(nx, ny);
+	}
+	// the same in either projection (the pointer's readout); not in the tube
+	val pickAt(double nx, double ny) {
+		if (!earth.ready() || earth.tube.on) return val::null();
+		Vector3d o, dir, hit;
+		if (!viewportRay(nx, ny, o, dir)) return val::null();
+		if (earth.raycast(o, dir, hit) == earth_core_t::raycast_miss) return val::null();
+		return hitVal(hit);
 	}
 
 	// the drawn mesh's altitude under a lat/lon (degrees), by a ray straight
@@ -1108,6 +1126,7 @@ EMSCRIPTEN_BINDINGS(earth) {
 		.function("panOrtho", &EarthView::panOrtho)
 		.function("pickCenter", &EarthView::pickCenter)
 		.function("pickNdc", &EarthView::pickNdc)
+		.function("pickAt", &EarthView::pickAt)
 		.function("groundAlt", &EarthView::groundAlt)
 		.function("occluded", &EarthView::occluded)
 		.function("planetRadius", &EarthView::planetRadius)

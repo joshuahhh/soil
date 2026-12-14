@@ -156,11 +156,12 @@ const keysFor = () => {
     [K('space') + ' +', 'move in the view frame instead'],
     [K('←↑↓→') + ' drag', 'look around'], [K('Z X') + ' wheel', 'zoom (fov)'],
     [K('- ='), 'speed'], [K('shift') + ' +', 'slow'],
-    [K('G'), hug ? 'stop hugging the terrain' : 'hug the terrain'], [K('0'), 'reset view']]]);
+    [K('G'), hug ? 'stop hugging the terrain' : 'hug the terrain'], [K('0'), 'reset view'],
+    ['double-click', 'fly toward the point']]]);
   if (mode === 'ortho') g.push(['moving', [
     [K('W A S D') + ' drag', 'pan'], [K('←↑↓→'), 'orbit around the center'],
     [K('Z X R F') + ' wheel', 'zoom'], [K('- ='), 'speed'], [K('shift') + ' +', 'slow'],
-    [K('0'), 'reset view']]]);
+    [K('0'), 'reset view'], ['double-click', 'zoom in on the point']]]);
   if (mode === 'tube') g.push(['flying the tube', [
     [K('W S'), 'thrust'], [K('A D'), 'strafe'], [K('R F'), 'up / down'],
     [K('←↑↓→') + ' drag', 'pitch + yaw'], [K('Q E'), 'roll'], [K('Z X') + ' wheel', 'zoom'],

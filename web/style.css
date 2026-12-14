@@ -22,9 +22,12 @@ body.full3d #expandbtn { left: 0; transform: translateY(-50%); }
 #pickinfo { position: absolute; right: 8px; bottom: 8px; z-index: 10; color: #fff;
             background: rgba(0,0,0,.55); font: 12px sans-serif; padding: 6px 8px;
             font-variant-numeric: tabular-nums; border-radius: 4px; pointer-events: none; }
-#tubeinfo { position: absolute; left: 8px; bottom: 8px; z-index: 10; color: #fff;
-            background: rgba(0,0,0,.55); font: 12px sans-serif; padding: 6px 8px;
-            font-variant-numeric: tabular-nums; border-radius: 4px; pointer-events: none; display: none; }
+#corner { position: absolute; left: 8px; bottom: 8px; z-index: 10; display: flex;
+          flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
+#tubeinfo, #pointerdist { color: #fff; background: rgba(0,0,0,.55); font: 12px sans-serif;
+            padding: 6px 8px; font-variant-numeric: tabular-nums; border-radius: 4px; }
+#tubeinfo { display: none; }
+#pointerdist:empty { display: none; }
 /* placed by layoutOverlay, not object-fit: its height is a fixed fraction
    of the viewport's, so an alignment survives a resize */
 #overlay { position: absolute; pointer-events: none; z-index: 4; }

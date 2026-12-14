@@ -8,6 +8,7 @@ import { tunnelClosing, curlTarget, endTunnel, tubePending, advanceTube, bodyPro
 import { marker, setMarkerHeading, pickDebug, updatePickDebug, mapPointerDown, followMarker } from './map.js';
 import { pushPath, spine, buildSpine, followStep, flyPending, flyToPathAt } from './path.js';
 import { updatePois } from './poi.js';
+import { flyStep, pointerStep } from './pointer.js';
 
 export { Module, view, canvas, rightEl, resize, initEngine, frameCount, frameTiming, posed };
 
@@ -107,6 +108,7 @@ const tick = (now) => {
     slow, !!keys.Space, S.gain, dt);
   S.yaw = 0;
   S.pitch = 0;
+  flyStep(now);
   // for tools/loadprof.mjs: the engine's own timer can't see a stalled main thread
   const tFrame0 = performance.now();
   view.frame(dt);
@@ -154,6 +156,7 @@ const tick = (now) => {
     // every frame, so the ease converges after the camera stops
     if (S.following && !mapPointerDown) followMarker({ lat: m.lat, lng: m.lon }, dt);
     if (pickDebug) updatePickDebug();
+    pointerStep();
     updatePois(now);
 
     // a few solver steps a frame, so the camera visibly settles onto the fit

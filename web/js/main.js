@@ -12,6 +12,7 @@ import { path, parseGpx, setPath, initPath } from './path.js';
 import { sky, glamour, applyGlamour, applySky, initSky } from './sky.js';
 import { initStl, stlDemo, saveStl } from './stl.js';
 import { setPois, poiState, initPois } from './poi.js';
+import { initPointer } from './pointer.js';
 
 // --- the test api ---------------------------------------------------------
 // window.__demo, window.__test (and window.__stats, in tiles.js) are an api:
@@ -92,4 +93,5 @@ initPhoto();
 initIO();
 initSky();
 initPois();
+initPointer();
 initTestApi();
