@@ -1,9 +1,10 @@
 import { S } from './config.js';
 import { view, canvas } from './engine.js';
-import { saveView, miniature, mipmaps, clay, mode, inTube, viewName, ortho, hug } from './view.js';
-import { alignRefresh, photoShown } from './photo.js';
-import { tubeRect } from './tube.js';
-import { path } from './path.js';
+import { saveView, miniature, mipmaps, clay, debugLod, mode, inTube, viewName, ortho, hug } from './view.js';
+import { alignRefresh, photoShown, overlayBlend } from './photo.js';
+import { tubeRect, tunnelClosing } from './tube.js';
+import { path, debugSmooth } from './path.js';
+import { pickDebug } from './map.js';
 import { stl } from './stl.js';
 import { poisOn } from './poi.js';
 
@@ -139,77 +140,85 @@ const initRoll = () => {
 };
 
 // --- the key table (?) ----------------------------------------------------
-// only what each key does in the current mode
-const K = (t) => t.split(' ').map((k) => `<kbd>${k}</kbd>`).join(' ');
+// only what works now, each key in one row with one label, lit while its
+// toggle is on. what needs a rect or a track sits nested under it; only the
+// movement column follows the mode
+// a kind of thing a paste or a drop takes
+const T = (t) => `<span class="thing">${t}</span>`;
+const K = (t, on = false) => t.split(' ').map((k) =>
+  `<kbd${on ? ' class="on"' : ''}>${k}</kbd>`).join(' ');
+const movementKeys = () => {
+  const mode = viewName();
+  const G = (what) => [K('G', hug), what];
+  if (mode === 'tunnel') return ['flying the tunnel', [
+    [K('W A S D'), 'move'], [K('R F'), 'up / down'],
+    [K('space') + ' held', 'W S R F aligned with view, not world'],
+    [K('← ↑ ↓ →') + ' drag', 'look around'], [K('Z X') + ' wheel', 'zoom (fov)'],
+    [K('- ='), 'speed'], [K('shift') + ' held', 'slow'], G('hug the terrain')]];
+  if (mode === 'ortho') return ['moving', [
+    [K('W A S D') + ' drag', 'pan'], [K('← ↑ ↓ →'), 'orbit around the center'],
+    [K('Z X R F') + ' wheel', 'zoom'], [K('- ='), 'speed'], [K('shift') + ' held', 'slow'],
+    [K('0'), 'reset view'], ['double-click', 'zoom in on the point']]];
+  if (mode === 'tube' || mode === 'body') return [mode === 'tube' ? 'flying the tube' : 'flying around the body', [
+    [K('W S'), 'thrust'], [K('A D'), 'strafe'], [K('R F'), 'up / down'],
+    [K('← ↑ ↓ →') + ' drag', 'pitch + yaw'], [K('Q E'), 'roll'], [K('Z X') + ' wheel', 'zoom'],
+    [K('- ='), 'speed'], [K('shift') + ' held', 'slow'],
+    ...(mode === 'tube' ? [G('hug the wall')] : []), [K('0'), 'reset view']]];
+  if (mode === 'follow') return ['following the path', [
+    [K('W S'), 'run along the path'], [K('← ↑ ↓ →'), 'swing the view around the path'],
+    [K('R F'), ortho ? 'zoom' : 'standoff'], [K('Z X'), 'zoom'], [K('shift') + ' held', 'slow']]];
+  return ['flying', [
+    [K('W A S D'), 'move'], [K('R F'), 'up / down'],
+    [K('space') + ' held', 'W S R F aligned with view, not world'],
+    [K('← ↑ ↓ →') + ' drag', 'look around'], [K('Z X') + ' wheel', 'zoom (fov)'],
+    [K('- ='), 'speed'], [K('shift') + ' held', 'slow'], G('hug the terrain'), [K('0'), 'reset view'],
+    ['double-click', 'fly toward the point']]];
+};
 const keysFor = () => {
   const mode = viewName();
-  const g = [];
-  if (mode === 'tunnel') g.push(['flying the tunnel', [
-    [K('W A S D'), 'move'], [K('R F'), 'up / down'],
-    [K('space') + ' +', 'move in the view frame instead'],
-    [K('←↑↓→') + ' drag', 'look around'], [K('Z X') + ' wheel', 'zoom (fov)'],
-    [K('- ='), 'speed'], [K('shift') + ' +', 'slow'],
-    [K('G'), hug ? 'stop hugging the terrain' : 'hug the terrain'],
-    [K('T') + ' ' + K('esc'), 'leave the tunnel']]]);
-  if (mode === 'persp') g.push(['flying', [
-    [K('W A S D'), 'move'], [K('R F'), 'up / down'],
-    [K('space') + ' +', 'move in the view frame instead'],
-    [K('←↑↓→') + ' drag', 'look around'], [K('Z X') + ' wheel', 'zoom (fov)'],
-    [K('- ='), 'speed'], [K('shift') + ' +', 'slow'],
-    [K('G'), hug ? 'stop hugging the terrain' : 'hug the terrain'], [K('0'), 'reset view'],
-    ['double-click', 'fly toward the point']]]);
-  if (mode === 'ortho') g.push(['moving', [
-    [K('W A S D') + ' drag', 'pan'], [K('←↑↓→'), 'orbit around the center'],
-    [K('Z X R F') + ' wheel', 'zoom'], [K('- ='), 'speed'], [K('shift') + ' +', 'slow'],
-    [K('0'), 'reset view'], ['double-click', 'zoom in on the point']]]);
-  if (mode === 'tube') g.push(['flying the tube', [
-    [K('W S'), 'thrust'], [K('A D'), 'strafe'], [K('R F'), 'up / down'],
-    [K('←↑↓→') + ' drag', 'pitch + yaw'], [K('Q E'), 'roll'], [K('Z X') + ' wheel', 'zoom'],
-    [K('- ='), 'speed'], [K('shift') + ' +', 'slow'],
-    [K('G'), hug ? 'stop hugging the wall' : 'hug the wall'], [K('0'), 'reset view'],
-    [K('T'), 'unroll the tube'], [K('B'), 'wrap it on the body instead'], [K('esc'), 'clear the tube']]]);
-  if (mode === 'body') g.push(['flying around the body', [
-    [K('W S'), 'thrust'], [K('A D'), 'strafe'], [K('R F'), 'up / down'],
-    [K('←↑↓→') + ' drag', 'pitch + yaw'], [K('Q E'), 'roll'], [K('Z X') + ' wheel', 'zoom'],
-    [K('- ='), 'speed'], [K('shift') + ' +', 'slow'], [K('0'), 'reset view'],
-    [K('B'), 'unwrap'], [K('T'), 'roll it into a tube instead'], [K('esc'), 'clear the rect']]]);
-  if (mode === 'follow') g.push(['following the path', [
-    [K('W S'), 'run along it'], [K('←↑↓→'), 'swing the view around it'],
-    [K('R F'), ortho ? 'zoom' : 'standoff'], [K('Z X'), 'zoom'], [K('shift') + ' +', 'slow'],
-    [K('V') + ' ' + K('esc'), 'stop following']]]);
-  const viewRows = [];
-  if (mode !== 'tube' && mode !== 'body' && mode !== 'tunnel') viewRows.push([K('O'), ortho ? 'perspective' : 'orthographic']);
-  if (mode === 'persp' && !tubeRect) viewRows.push([K('T'), 'tunnel']);
-  viewRows.push([K('N'), miniature ? 'miniature off' : 'miniature (tilt-shift)']);
-  viewRows.push([K('U'), clay ? 'textures' : 'clay: one colour, lit']);
-  if (!ortho) viewRows.push([K('H'), 'near cut']);
-  viewRows.push([K('J'), poisOn ? 'hide wikipedia places' : 'wikipedia places']);
-  viewRows.push([K('Y'), 'sky: time of day, haze, shadows']);
-  viewRows.push([K('I'), 'glamour: refine a still frame']);
-  viewRows.push([K('C L K M'), 'debug: pick · lod · smoothing · mipmaps']);
-  g.push(['view', viewRows]);
-  if (photoShown) {
-    const rows = [[K('P'), 'photo on / off'], [K('shift') + ' drag', 'move the photo'],
-      [K('shift') + ' wheel', 'size it about the pointer']];
-    if (mode === 'persp') rows.push(['drag', 'either end of a pair, to adjust it'],
-      [K('esc'), 'cancel adding a pair']);
-    g.push(['photo', rows]);
+  const panel = (c) => document.body.classList.contains(c);
+  const modes = [];
+  if (mode === 'persp' || mode === 'ortho' || mode === 'follow') modes.push([K('O', ortho), 'orthographic']);
+  // with a rect drawn, T is the rect's (below)
+  if (mode === 'tunnel' || ((mode === 'persp' || mode === 'ortho') && !tubeRect)) modes.push([K('T', mode === 'tunnel' && !tunnelClosing), 'tunnel']);
+  if ((mode === 'tunnel' && !tunnelClosing) || mode === 'follow') modes.push([K('esc'), 'back to flying']);
+  const viewRows = [
+    [K('N', miniature), 'miniature (tilt-shift)'],
+    [K('U', clay), 'clay: one colour, lit'],
+    [K('J', poisOn), 'wikipedia places'],
+    ...(ortho ? [] : [[K('H', cutShown), 'near cut']]),
+    [K('Y', panel('skypanel')), 'sky: time of day, haze, shadows'],
+    [K('I', panel('glamourpanel')), 'glamour: refine a still frame'],
+    [[K('C', pickDebug), K('L', debugLod), K('M', !mipmaps)].join(' '), 'debug: pick · lod · no mipmaps']];
+  const mapRows = [['click', 'teleport there'], [K('shift') + ' drag', 'draw a rect']];
+  if (tubeRect) {
+    if (mode !== 'tunnel') mapRows.push([K('T', mode === 'tube'), 'roll into a tube', 'sub']);
+    if (mode !== 'tunnel' && mode !== 'follow') mapRows.push([K('B', mode === 'body'), 'wrap onto a body', 'sub']);
+    mapRows.push([K('esc'), 'clear the rect', 'sub']);
   }
-  const mapRows = [['click', 'teleport there'],
-    [K('shift') + ' drag', stl.on ? 'pick the rect to export' : tubeRect ? 'draw a new tube rect' : 'draw a tube rect']];
-  if (mode !== 'tube' && tubeRect) mapRows.push([K('T'), 'roll the tube up']);
-  if (mode !== 'body' && tubeRect) mapRows.push([K('B'), 'wrap it on a body']);
-  if (mode !== 'tube' && mode !== 'body' && tubeRect) mapRows.push([K('esc'), 'clear the rect']);
-  mapRows.push([K('3'), stl.on ? 'close the stl export' : tubeRect ? 'save the rect as an stl' : 'stl export']);
-  if (mode !== 'follow' && mode !== 'tube' && mode !== 'body' && path)
-    mapRows.push([K('V'), 'follow the path']);
-  g.push(['map', mapRows]);
-  g.push(['session', [[K('⌘C ⌘V'), 'copy / paste the whole session'],
-    [K('⌘S'), 'save it as a file'],
-    [K('⌘V') + ' a street view link', 'stand where it was taken'],
-    ['drop a file', 'image → photo · .gpx → path · .obj → body · session .json → restore'], [K('?'), 'this']]]);
-  if (version) g.push(['version', versionRows(version)]);
-  return g;
+  mapRows.push([K('3', stl.on), 'stl export']);
+  const right = [];
+  if (modes.length) right.push(['modes', modes]);
+  right.push(['view', viewRows], ['map', mapRows]);
+  if (path) {
+    const rows = [];
+    if (mode === 'persp' || mode === 'ortho' || mode === 'follow') rows.push([K('V', mode === 'follow'), 'follow the path']);
+    rows.push([K('K', debugSmooth), 'debug: the smoothed track']);
+    right.push(['path', rows]);
+  }
+  right.push(['session', [[K('⌘C'), `copy a ${T('session .json')}`],
+    [K('⌘V'), `restore a ${T('session .json')} or move to a ${T('street view link')}`],
+    [K('⌘S'), `save a ${T('session .json')}`],
+    ['drop a file', `load an ${T('image')}, ${T('.gpx')}, ${T('.obj')}, or ${T('session .json')}`]]]);
+  if (version) right.push(['version', versionRows(version)]);
+  const left = [movementKeys()];
+  if (photoShown) {
+    const rows = [[K('P', +overlayBlend.value > 0), 'photo'], [K('shift') + ' drag', 'move the photo'],
+      [K('shift') + ' wheel', 'size the photo about the pointer']];
+    if (mode === 'persp') rows.push(['drag', 'either end of a pair, to adjust it'], [K('esc'), 'cancel adding a pair']);
+    left.push(['photo', rows]);
+  }
+  return [left, right];
 };
 // version.json: written by ci for pages, served live by serve.py in dev.
 // refetched on each open so edits show up; absent elsewhere, so no section
@@ -218,16 +227,18 @@ const esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const versionRows = ({ commit, repo, dirty }) => {
   const short = esc(commit.slice(0, 7));
   const hash = repo ? `<a href="https://github.com/${esc(repo)}/commit/${esc(commit)}" target="_blank">${short}</a>` : short;
-  return [[`<code>${hash}</code>`, dirty ? 'uncommitted changes' : '']];
+  return [[`<code>${hash}</code>${dirty ? ' · uncommitted changes' : ''}`]];
 };
 const fetchVersion = () => fetch('version.json', { cache: 'no-store' })
   .then((r) => r.ok ? r.json() : null)
   .then((v) => { version = v; refreshKeys(); }, () => {});
 let keysOpen = false, keysHtml = '';
 const renderKeys = () => {
-  const html = keysFor().map(([title, rows]) =>
-    `<section><h4>${title}</h4><table>${rows.map(([k, what]) =>
-      `<tr><td>${k}</td><td>${what}</td></tr>`).join('')}</table></section>`).join('');
+  // a column is one table, so its descriptions line up across sections
+  const html = keysFor().map((col) => `<table>${col.map(([title, rows]) =>
+    `<tr><th colspan="2">${title}</th></tr>${rows.map(([k, what, cls]) =>
+      `<tr${cls ? ` class="${cls}"` : ''}>${what === undefined ? `<td colspan="2">${k}</td>`
+        : `<td>${k}</td><td>${what}</td>`}</tr>`).join('')}`).join('')}</table>`).join('');
   if (html === keysHtml) return;
   keysHtml = html;
   document.getElementById('keys').innerHTML = html;
@@ -244,6 +255,9 @@ const toggleKeys = () => {
 };
 const initKeyTable = () => {
   document.getElementById('keysbtn').addEventListener('click', toggleKeys);
+  // not every toggle goes through updateHint; these come after the handlers
+  addEventListener('keyup', refreshKeys);
+  addEventListener('click', refreshKeys);
 };
 
 // --- near cut (H) ---------------------------------------------------------

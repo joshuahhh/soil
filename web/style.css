@@ -183,29 +183,35 @@ body.dropping #right::after { content: ''; position: absolute; inset: 6px; z-ind
 #hint, #hug, #speed { color: #fff; background: #1c1c1c; font: 12px sans-serif;
                       padding: 6px 8px; border-radius: 4px; white-space: nowrap; }
 #hint:empty, #hug:empty { display: none; }
-#keysbtn, #shotbtn { position: fixed; right: 8px; bottom: 24px; z-index: 10; width: 26px;
+#keysbtn, #shotbtn { position: fixed; right: 8px; bottom: 8px; z-index: 10; width: 26px;
            height: 26px; padding: 0; border: 0; border-radius: 13px; cursor: pointer;
            color: #fff; font: bold 14px sans-serif; background: #1c1c1c; }
 #keysbtn:hover, body.keys #keysbtn, #shotbtn:hover { background: #ff7f0e; color: #000; }
 #shotbtn { right: 40px; }
 #shotbtn svg { display: block; margin: auto; }
-#keys { display: none; position: fixed; right: 8px; bottom: 56px; z-index: 25; color: #fff;
+#keys { display: none; position: fixed; right: 8px; bottom: 40px; z-index: 25; color: #fff;
         background: #1c1c1c; border-radius: 5px; padding: 10px 12px; font: 12px sans-serif;
         /* over the hud (z 12), edged where it overlaps a panel */
         border: 1px solid rgba(255,255,255,.35); box-shadow: 0 4px 24px rgba(0,0,0,.7);
         max-height: calc(100% - 80px); max-width: calc(100% - 16px); overflow: auto;
-        columns: 2; column-gap: 20px; }
-body.keys #keys { display: block; }
-#keys section { break-inside: avoid; margin-bottom: 10px; }
-#keys h4 { margin: 0 0 3px; font: bold 11px sans-serif; text-transform: uppercase;
-           letter-spacing: .06em; opacity: .6; }
+        gap: 20px; }
+body.keys #keys { display: flex; align-items: flex-start; }
+#keys th { padding: 10px 0 3px; font: bold 11px sans-serif; text-transform: uppercase;
+           letter-spacing: .06em; opacity: .6; text-align: left; }
+#keys tr:first-child th { padding-top: 0; }
 #keys table { border-collapse: collapse; }
-#keys td { padding: 1px 0; vertical-align: top; }
+#keys td { padding: 1px 0; line-height: 18px; vertical-align: baseline; }
 #keys td:first-child { padding-right: 10px; white-space: nowrap; }
 #keys code { font: 11px monospace; }
 #keys a { color: inherit; }
 #keys kbd { font: 11px monospace; background: rgba(255,255,255,.15); padding: 0 4px;
             border-radius: 3px; }
+#keys kbd.on { background: #ff7f0e; color: #000; }
+/* nested under the row above: needs what it made */
+#keys .thing { border: 1px solid rgba(255,255,255,.35); border-radius: 3px; padding: 0 3px; }
+#keys tr.sub td:first-child { position: relative; padding-left: 14px; }
+#keys tr.sub td:first-child::before { content: ''; position: absolute; left: 4px; top: 0; bottom: 0;
+  border-left: 1px solid rgba(255,255,255,.3); }
 /* lifted out of #map (map.js) so it survives the collapse; above the divider (20) */
 .maplibregl-ctrl-top-left { display: flex; align-items: flex-start;
                             position: fixed; z-index: 25; }
@@ -216,7 +222,7 @@ body.full3d .maplibregl-ctrl-top-left { left: 8px; }
          padding: 8px 12px; border-radius: 4px; pointer-events: none;
          opacity: 0; transition: opacity .2s; }
 #toast.on { opacity: 1; }
-#axisbtn { position: fixed; left: 8px; bottom: 24px; z-index: 10; color: #fff;
+#axisbtn { position: fixed; left: 8px; bottom: 8px; z-index: 10; color: #fff;
            background: #1c1c1c; font: 12px sans-serif; padding: 6px 8px;
            border-radius: 4px; cursor: pointer; user-select: none; }
 

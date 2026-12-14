@@ -6,13 +6,13 @@ import { ov, photoShown, clampScale, overlayBox, layoutOverlay, viewToPhoto, tog
 import { refreshTunnel, setTunnel, tunnelState, restoreTunnel, tubeState, restoreTube,
   tunnelClosing, tubeRect, rollRect, clearRect } from './tube.js';
 import { map, full3d, pickDebug, setPickDebug } from './map.js';
-import { debugSmooth, setDebugSmooth, setFollow, toggleFollow } from './path.js';
+import { path, debugSmooth, setDebugSmooth, setFollow, toggleFollow } from './path.js';
 import { sky, glamour, applySky, applyGlamour } from './sky.js';
 import { stl, setStl } from './stl.js';
 import { poisOn, setPois, poiSettings } from './poi.js';
 
 export { initView, mode, inTube, viewName, defineMode, setMode, ortho, hug, setHug, holdPose, saveView,
-  restoreView, setOrtho, keys, miniature, mipmaps, setMipmaps, clay, dragging };
+  restoreView, setOrtho, keys, miniature, mipmaps, setMipmaps, clay, debugLod, dragging };
 
 // --- the view's mode -----------------------------------------------------
 // exactly one of: fly, follow (path.js), tunnel, tube, body (tube.js).
@@ -227,7 +227,7 @@ const initInput = () => {
     if (e.code === 'KeyY' && !e.repeat) document.body.classList.toggle('skypanel');
     if (e.code === 'KeyI' && !e.repeat) document.body.classList.toggle('glamourpanel');
     // the smoothed track the follow camera actually aims down
-    if (e.code === 'KeyK' && !e.repeat) setDebugSmooth(!debugSmooth);
+    if (e.code === 'KeyK' && !e.repeat && path) setDebugSmooth(!debugSmooth);
     // only visible on the uncompressed (?jpg) path, and only in motion
     if (e.code === 'KeyM' && !e.repeat) setMipmaps(!mipmaps);
     if (e.code === 'Escape' && mode === 'follow') setFollow(false);
