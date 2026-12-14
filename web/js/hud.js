@@ -158,12 +158,12 @@ const movementKeys = () => {
   if (mode === 'ortho') return ['moving', [
     [K('W A S D') + ' drag', 'pan'], [K('← ↑ ↓ →'), 'orbit around the center'],
     [K('Z X R F') + ' wheel', 'zoom'], [K('- ='), 'speed'], [K('shift') + ' held', 'slow'],
-    [K('0'), 'reset view'], ['double-click', 'zoom in on the point']]];
+    ['double-click', 'zoom in on the point']]];
   if (mode === 'tube' || mode === 'body') return [mode === 'tube' ? 'flying the tube' : 'flying around the body', [
     [K('W S'), 'thrust'], [K('A D'), 'strafe'], [K('R F'), 'up / down'],
     [K('← ↑ ↓ →') + ' drag', 'pitch + yaw'], [K('Q E'), 'roll'], [K('Z X') + ' wheel', 'zoom'],
     [K('- ='), 'speed'], [K('shift') + ' held', 'slow'],
-    ...(mode === 'tube' ? [G('hug the wall')] : []), [K('0'), 'reset view']]];
+    ...(mode === 'tube' ? [G('hug the wall')] : [])]];
   if (mode === 'follow') return ['following the path', [
     [K('W S'), 'run along the path'], [K('← ↑ ↓ →'), 'swing the view around the path'],
     [K('R F'), ortho ? 'zoom' : 'standoff'], [K('Z X'), 'zoom'], [K('shift') + ' held', 'slow']]];
@@ -171,7 +171,7 @@ const movementKeys = () => {
     [K('W A S D'), 'move'], [K('R F'), 'up / down'],
     [K('space') + ' held', 'W S R F aligned with view, not world'],
     [K('← ↑ ↓ →') + ' drag', 'look around'], [K('Z X') + ' wheel', 'zoom (fov)'],
-    [K('- ='), 'speed'], [K('shift') + ' held', 'slow'], G('hug the terrain'), [K('0'), 'reset view'],
+    [K('- ='), 'speed'], [K('shift') + ' held', 'slow'], G('hug the terrain'),
     ['double-click', 'fly toward the point']]];
 };
 const keysFor = () => {

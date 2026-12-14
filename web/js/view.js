@@ -1,4 +1,4 @@
-import { QS, TEST, START, S, saveStore, DEFAULT_VIEW } from './config.js';
+import { QS, TEST, START, S, saveStore } from './config.js';
 import { view, canvas, rightEl } from './engine.js';
 import { updateHint, showCut, toast, keysOpen, showKeys, toggleKeys, toggleCutPanel } from './hud.js';
 import { ov, photoShown, clampScale, overlayBox, layoutOverlay, viewToPhoto, toggleOverlayBlend,
@@ -161,7 +161,7 @@ const typingIn = (t) => !!t && (t.tagName === 'TEXTAREA' || t.isContentEditable
   || t.tagName === 'SELECT'
   || (t.tagName === 'INPUT' && !['range', 'checkbox', 'color', 'button', 'radio'].includes(t.type)));
 const handled = new Set(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','KeyR','KeyF','KeyZ','KeyX','KeyG','KeyO','KeyC','KeyK','KeyL','KeyM','KeyT','KeyP','KeyV','KeyN','KeyB','KeyY','KeyI','KeyU','KeyJ',
-  'Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Minus','Equal','Digit0','Numpad0','Home','KeyH','Digit3']);
+  'Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Minus','Equal','KeyH','Digit3']);
 let miniature = false; // the tilt-shift look (N)
 const setMiniature = (on) => { miniature = on; view.setMiniature(on, 0.015, 0.35); updateHint(); };
 let debugLod = false;
@@ -175,23 +175,6 @@ let mipmaps = true;
 const setMipmaps = (on) => { mipmaps = on; view.setMipmaps(on); updateHint(); };
 let clay = false; // every mesh one colour, lit (U)
 const setClay = (on) => { clay = on; view.setClay(on, 0xccc7bd); updateHint(); };
-// leaves the tube alone: esc clears it
-const resetView = () => {
-  if (!view.ready()) return;
-  if (mode === 'follow') setFollow(false); // else the rails put the camera straight back
-  view.setPose(DEFAULT_VIEW.lat, DEFAULT_VIEW.lon, DEFAULT_VIEW.alt,
-    DEFAULT_VIEW.heading, DEFAULT_VIEW.tilt);
-  view.setFov(DEFAULT_VIEW.fov);
-  view.setRoll(0);
-  S.gain = DEFAULT_VIEW.gain;
-  setOrtho(false);
-  if (miniature) setMiniature(false);
-  setHug(false);
-  map.setZoom(DEFAULT_VIEW.zoom);
-  S.following = true;
-  S.followVel = S.prevMark = null; // a jump, not motion: don't lead the ease
-  updateHint();
-};
 let dragging = false;
 let ovDragging = false; // shift+drag slides the reference photo instead
 const initInput = () => {
@@ -221,7 +204,6 @@ const initInput = () => {
       showKeys(false);
       return;
     }
-    if ((e.code === 'Digit0' || e.code === 'Numpad0' || e.code === 'Home') && !e.repeat) resetView();
     // as in the native app: red where a finer tile is wanted but not loaded
     if (e.code === 'KeyL' && !e.repeat) setDebugLod(!debugLod);
     if (e.code === 'KeyY' && !e.repeat) document.body.classList.toggle('skypanel');
