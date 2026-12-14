@@ -8,7 +8,7 @@ import { updateHint, percent, bindRange, bindCheck } from './hud.js';
 import { map } from './map.js';
 
 export { path, parseGpx, pushPath, savePath, setPath, loadGpxFile, spine, buildSpine, debugSmooth,
-  setDebugSmooth, setFollow, toggleFollow, followStep, flyPending, flyToPathStart, initPath };
+  setDebugSmooth, setFollow, toggleFollow, followStep, flyPending, flyToPathAt, initPath };
 
 // --- dropped track (gpx) --------------------------------------------------
 let path = null;   // { name, segs: [[{lat, lon, ele}, ...], ...], pts, km }
@@ -80,6 +80,7 @@ const setPathData = () => {
 const applyPathStyle = () => {
   const rgb = parseInt(pathStyle.color.slice(1), 16);
   cursorEl.style.borderColor = pathStyle.color;
+  chartEl.style.color = pathStyle.color;
   if (view.ready())
     view.setPathStyle(rgb, pathStyle.opacity, pathStyle.width, pathStyle.drape);
   if (map.getLayer('gpx-line')) {
@@ -144,28 +145,30 @@ const fitPath = () => {
 // asked for before the engine has restored the saved pose (inbox.html's track,
 // taken on load), which would undo it: the engine flies once it has
 let flyPending = null; // the call's options
-// the view follow mode opens on at the start, riding it or not
-const flyToPathStart = ({ follow = false } = {}) => {
+// the view follow mode opens on at s metres along, riding it or not
+const flyToPathAt = (s, { follow = false } = {}) => {
   if (!path || !spine) return;
-  if (!posed) { console.log('path: flying to the start once the view is posed'); flyPending = { follow }; return; }
+  if (!posed) { console.log('path: flying to the track once the view is posed'); flyPending = { s, follow }; return; }
   flyPending = null;
-  fol.s = 0;
+  fol.s = s;
   fol.heading = fol.alt = null;
   // already on the rails, the next frame poses it; refused (the tube), it flies free
-  if (follow || mode === 'follow') setFollow(true, { s: 0 });
+  if (follow || mode === 'follow') setFollow(true, { s });
   if (mode === 'follow') { S.following = true; canvas.focus(); return; }
-  const t = followTarget(0);
+  const t = followTarget(s);
   holdPose(() => {
     if (!spine) return null;
-    const t = followTarget(0);
+    const t = followTarget(s);
     return t.alt === null ? null : followPose(t.aim, t.heading || 0, t.alt);
   }, { ...t.aim, heading: t.heading || 0 });
 };
+const flyToPathStart = (opts) => flyToPathAt(0, opts);
 
 let styleControls = []; // bound in initPath
 const refreshPathPanel = () => {
   document.body.classList.toggle('path', !!path);
   pathEls.color.value = pathStyle.color;
+  chartEl.style.color = pathStyle.color;
   for (const refresh of styleControls) refresh();
   pathEls.drape.disabled = !!path && !path.hasEle;
   pathEls.drape.parentElement.title = pathEls.drape.disabled
@@ -196,6 +199,7 @@ const setPath = (parsed, fresh) => {
   setPathData(); // clears the debug line, so redraw it after
   if (debugSmooth && spine) setDebugSmooth(true);
   pushPath();
+  buildProfile(); // after the push: the drape's heights are the new track's
   refreshPathPanel();
   savePath();
   updateHint(); // V comes and goes with the track
@@ -219,6 +223,186 @@ const loadGpxFile = async (file) => {
   if (path === parsed) { path.saved = stored; refreshPathPanel(); }
   canvas.focus(); // the drop shouldn't cost you the flight keys
 };
+
+// --- elevation profile ----------------------------------------------------
+// over distance along the raw track (spine.cum), gaps between segments
+// included, so it lines up with fol.s
+const CHART_W = 220, CHART_H = 60, CHART_X0 = 30; // left of x0: the scale
+const CLIMB_STEP = 5; // m: gps noise under this isn't counted as climbing
+const chartEl = document.getElementById('pathchart');
+const statsEl = document.getElementById('pathstats');
+const svgEl = (tag, attrs) => {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  return chartEl.appendChild(el);
+};
+const chart = {};
+// ele: per raw point, gaps filled. known: how many were measured, not filled
+let profile = null;
+
+// the file's elevations, or with none the drape's, which land with the tiles.
+// not a mix: gps and mesh heights disagree by metres, which would read as steps
+const buildProfile = () => {
+  profile = null;
+  if (spine) {
+    const n = spine.raw.length, cum = spine.cum, ele = new Float64Array(n);
+    let known = 0;
+    for (let i = 0; i < n; i++) {
+      ele[i] = path.hasEle ? spine.raw[i].ele : view.ready() ? view.getPathGroundAlt(i) : NaN;
+      if (Number.isFinite(ele[i])) known++;
+    }
+    if (known >= 2) {
+      // fill gaps along the distance, holding the ends
+      let prev = -1;
+      for (let i = 0; i <= n; i++) {
+        if (i < n && !Number.isFinite(ele[i])) continue;
+        for (let j = prev + 1; j < i; j++)
+          ele[j] = prev < 0 ? ele[i] : i === n ? ele[prev]
+            : ele[prev] + (ele[i] - ele[prev]) * (cum[j] - cum[prev]) / (cum[i] - cum[prev] || 1);
+        prev = i;
+      }
+      let lo = Infinity, hi = -Infinity, gain = 0, loss = 0, ref = ele[0];
+      for (let i = 0; i < n; i++) {
+        lo = Math.min(lo, ele[i]); hi = Math.max(hi, ele[i]);
+        const d = ele[i] - ref;
+        if (d >= CLIMB_STEP) { gain += d; ref = ele[i]; } else if (d <= -CLIMB_STEP) { loss -= d; ref = ele[i]; }
+      }
+      profile = { ele, known, lo, hi, gain, loss };
+    }
+  }
+  drawProfile();
+};
+
+const eleAt = (s) => {
+  const { idx } = rawAt(spine, s), i = Math.floor(idx), f = idx - i;
+  const e = profile.ele;
+  return e[i] + ((e[Math.min(i + 1, e.length - 1)] - e[i]) * f || 0);
+};
+const fmtKm = (m) => (m < 10000 ? (m / 1000).toFixed(2) : (m / 1000).toFixed(1)) + ' km';
+const fmtM = (m) => Math.round(m).toLocaleString() + ' m';
+// the point under the pointer, else where follow is, else the whole track
+const statsText = () => {
+  if (!profile) return '';
+  const s = chart.hover.s ?? chart.at.s;
+  if (s == null) return `${fmtKm(spine.rawLen)} · ↑ ${fmtM(profile.gain)} · ↓ ${fmtM(profile.loss)}`;
+  const of = chart.hover.s == null ? ` of ${fmtKm(spine.rawLen)}` : '';
+  return `${fmtKm(s)}${of} · ${fmtM(eleAt(s))}`;
+};
+const refreshStats = () => {
+  const t = statsText();
+  if (statsEl.textContent !== t) statsEl.textContent = t; // per frame while following
+};
+
+// a flat track still spans 20 m, or the noise fills the chart
+const chartY = (e) => {
+  const mid = (profile.lo + profile.hi) / 2, half = Math.max(10, (profile.hi - profile.lo) / 2);
+  return 3 + (CHART_H - 6) * (1 - (e - (mid - half)) / (2 * half));
+};
+const chartX = (s) => CHART_X0 + (CHART_W - CHART_X0) * s / spine.rawLen;
+const chartS = (x) => Math.min(1, Math.max(0, (x - CHART_X0) / (CHART_W - CHART_X0))) * spine.rawLen;
+
+const drawProfile = () => {
+  chartEl.toggleAttribute('hidden', !profile); // svg has no .hidden
+  if (!profile) { refreshStats(); return; }
+  // a mean per half pixel, or a sample where no point falls
+  const B = 2 * (CHART_W - CHART_X0), sum = new Float64Array(B + 1), cnt = new Uint32Array(B + 1);
+  for (let i = 0; i < profile.ele.length; i++) {
+    const b = Math.round(spine.cum[i] / spine.rawLen * B);
+    sum[b] += profile.ele[i]; cnt[b]++;
+  }
+  const pts = [];
+  for (let b = 0; b <= B; b++) {
+    const s = b / B * spine.rawLen;
+    pts.push(`${chartX(s).toFixed(1)},${chartY(cnt[b] ? sum[b] / cnt[b] : eleAt(s)).toFixed(1)}`);
+  }
+  const line = 'M' + pts.join('L');
+  chart.area.setAttribute('d', `${line}L${CHART_W},${CHART_H}L${CHART_X0},${CHART_H}Z`);
+  chart.line.setAttribute('d', line);
+  chart.hi.textContent = Math.round(profile.hi);
+  chart.lo.textContent = Math.round(profile.lo);
+  chart.hi.setAttribute('y', chartY(profile.hi) + 4);
+  chart.lo.setAttribute('y', chartY(profile.lo));
+  for (const k of ['at', 'hover']) markProfile(k, chart[k].s);
+};
+
+// at: where follow is; hover: under the pointer. null hides it
+const markProfile = (k, s) => {
+  const m = chart[k];
+  m.s = s;
+  const on = s != null && !!profile;
+  m.g.style.display = on ? '' : 'none';
+  refreshStats();
+  if (!on) return;
+  const x = chartX(s);
+  m.g.setAttribute('transform', `translate(${x.toFixed(1)},0)`);
+  m.dot.setAttribute('cy', chartY(eleAt(s)).toFixed(1));
+};
+
+const initProfile = () => {
+  chartEl.setAttribute('viewBox', `0 0 ${CHART_W} ${CHART_H}`);
+  chart.area = svgEl('path', { class: 'area' });
+  chart.line = svgEl('path', { class: 'line' });
+  chart.hi = svgEl('text', { x: CHART_X0 - 4, class: 'scale' });
+  chart.lo = svgEl('text', { x: CHART_X0 - 4, class: 'scale' });
+  for (const k of ['at', 'hover']) {
+    const g = svgEl('g', { class: k });
+    g.appendChild(document.createElementNS(g.namespaceURI, 'line'));
+    g.firstChild.setAttribute('y2', CHART_H);
+    const dot = document.createElementNS(g.namespaceURI, 'circle');
+    dot.setAttribute('r', 3.5);
+    g.appendChild(dot);
+    chart[k] = { g, dot, s: null };
+    markProfile(k, null);
+  }
+
+  const sAt = (e) => {
+    const r = chartEl.getBoundingClientRect();
+    return chartS((e.clientX - r.left) / r.width * CHART_W);
+  };
+  let scrubbing = false;
+  const hover = (s) => {
+    markProfile('hover', s);
+    // following, the cursor is follow's
+    if (mode === 'follow') return;
+    if (s == null) { setCursor(null); return; }
+    const ll = rawAt(spine, s);
+    setCursor(ll);
+    view.setPathCursorIndex(ll.idx);
+  };
+  chartEl.addEventListener('pointermove', (e) => {
+    if (!profile) return;
+    const s = sAt(e);
+    hover(s);
+    if (scrubbing && mode === 'follow') fol.s = s;
+  });
+  chartEl.addEventListener('pointerleave', () => { if (profile) hover(null); });
+  // following, a press jumps the ride there and a drag scrubs it; otherwise a
+  // click flies there
+  chartEl.addEventListener('pointerdown', (e) => {
+    if (!profile || e.button !== 0) return;
+    chartEl.setPointerCapture(e.pointerId);
+    if (mode === 'follow') {
+      scrubbing = true;
+      fol.s = sAt(e);
+      fol.heading = fol.alt = null;
+    }
+  });
+  chartEl.addEventListener('pointerup', (e) => {
+    if (!profile) return;
+    if (!scrubbing && e.button === 0) flyToPathAt(sAt(e));
+    scrubbing = false;
+    canvas.focus();
+  });
+  // the drape's heights keep landing as the tiles under the track do
+  setInterval(() => {
+    if (!path || path.hasEle || !spine || !view.ready()) return;
+    let known = 0;
+    for (let i = 0; i < spine.raw.length; i++)
+      if (Number.isFinite(view.getPathGroundAlt(i))) known++;
+    if (known !== (profile ? profile.known : 0)) buildProfile();
+  }, 1000);
+};
+
 
 // --- following the path ---------------------------------------------------
 // smoothing windows are fractions of the view span, not distances: a fixed
@@ -355,6 +539,7 @@ const followHooks = {
   exit: () => {
     fol.heading = fol.alt = null;
     setCursor(null);
+    markProfile('at', null);
     refreshPathPanel();
     savePath();
   },
@@ -414,6 +599,7 @@ const followStep = (dt, slow) => {
   // by point index, so the engine puts it on the drawn geometry, drape and all
   const ll = rawAt(spine, fol.s);
   setCursor(ll);
+  markProfile('at', fol.s);
   view.setPathCursorIndex(ll.idx);
   // but the camera aims down the smoothed copy, so it doesn't shake
   const p = followPose(t.aim, fol.heading || 0, fol.alt || 0);
@@ -422,6 +608,7 @@ const followStep = (dt, slow) => {
 
 const initPath = () => {
   defineMode('follow', followHooks);
+  initProfile();
 
   map.on('load', () => {
     map.addSource('gpx', { type: 'geojson', data: pathFC() });

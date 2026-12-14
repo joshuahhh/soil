@@ -193,6 +193,16 @@ switch comes up on and locked, since the alternative is the whole track lying
 at sea level, buried under the terrain and correctly hidden by the depth
 test.
 
+The panel's elevation profile plots the file's elevations against distance
+(gaps between segments count, so it lines up with follow mode's position), or,
+for a file without them, the drape's measurements as they land — never a mix,
+since GPS and mesh heights disagree by enough to read as cliffs. Climb and
+descent count only changes of 5 m or more, below which GPS altitude is noise.
+Its readout gives the track's length, climb and descent; while following, how
+far along the ride is and the elevation there; and over the chart, the point
+under the pointer. Hovering puts the cursor on the track; a click flies there,
+or, while following, jumps the ride there, and a drag scrubs it.
+
 Vertices go to the gpu in float, and ECEF coordinates are 6.4e6 meters — half
 a meter of precision, which shows as a wobble against the terrain. The path
 uses the same trick the meshes do: subtract a nearby origin and fold it back

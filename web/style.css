@@ -65,6 +65,19 @@ body.align #appairsblock { display: flex; }
 #apoff { display: none; }
 body.overlay:not(.align) #apoff { display: block; }
 body.path #pathpanel { display: flex; }
+/* the elevation profile; currentColor is the path's */
+#pathchart { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none;
+             overflow: visible; }
+#pathchart[hidden] { display: none; }
+#pathchart .line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+#pathchart .area { fill: currentColor; opacity: .18; }
+#pathchart .scale { font: 9px sans-serif; fill: #fff; opacity: .55; text-anchor: end;
+                    font-variant-numeric: tabular-nums; }
+#pathchart line { stroke: #fff; stroke-width: 1; }
+#pathchart .hover line { opacity: .45; }
+#pathchart circle { fill: currentColor; stroke: #1c1c1c; stroke-width: 2; }
+#pathchart .at circle { fill: #fff; stroke: currentColor; }
+#pathstats { font-variant-numeric: tabular-nums; }
 /* the only sign the camera is banked; dismissing it levels */
 body.rolled #rollpanel { display: flex; }
 /* the lod overlay's legend (L): a swatch per fetch phase */

@@ -6,7 +6,7 @@ import { updateSpeed, updateHint, refreshRoll } from './hud.js';
 import { layoutOverlay, alignOn, updateMarkers, updateStatus, solving, solveStep, stopSolve } from './photo.js';
 import { tunnelClosing, curlTarget, endTunnel, tubePending, advanceTube, bodyPromise } from './tube.js';
 import { marker, setMarkerHeading, pickDebug, updatePickDebug, mapPointerDown, followMarker } from './map.js';
-import { pushPath, spine, buildSpine, followStep, flyPending, flyToPathStart } from './path.js';
+import { pushPath, spine, buildSpine, followStep, flyPending, flyToPathAt } from './path.js';
 import { updatePois } from './poi.js';
 
 export { Module, view, canvas, rightEl, resize, initEngine, frameCount, frameTiming, posed };
@@ -61,7 +61,7 @@ const tick = (now) => {
     // a track loaded before the planet metadata needs the radius too
     pushPath();
     buildSpine();
-    if (flyPending) flyToPathStart(flyPending);
+    if (flyPending) flyToPathAt(flyPending.s, flyPending);
     updateHint();
   }
 
