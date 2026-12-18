@@ -207,7 +207,7 @@ const keysFor = () => {
     right.push(['path', rows]);
   }
   right.push(['session', [[K('⌘C'), `copy a ${T('session .json')}`],
-    [K('⌘V'), `restore a ${T('session .json')} or move to a ${T('street view link')}`],
+    [K('⌘V'), `load an ${T('image')}, restore a ${T('session .json')} or move to a ${T('street view link')}`],
     [K('⌘S'), `save a ${T('session .json')}`],
     ['drop a file', `load an ${T('image')}, ${T('.gpx')}, ${T('.obj')}, or ${T('session .json')}`]]]);
   if (version) right.push(['version', versionRows(version)]);

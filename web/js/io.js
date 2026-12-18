@@ -32,47 +32,48 @@ const initDrop = () => {
   addEventListener('drop', (e) => {
     dragDepth = 0;
     document.body.classList.remove('dropping');
-    const dropped = [...(e.dataTransfer ? e.dataTransfer.files : [])];
-    const gpx = dropped.find((f) => /\.gpx$/i.test(f.name));
-    if (gpx) {
-      e.preventDefault();
-      loadGpxFile(gpx);
-      return;
-    }
-    const obj = dropped.find((f) => /\.obj$/i.test(f.name));
-    if (obj) {
-      e.preventDefault();
-      obj.text().then((text) => {
-        if (setBodyMesh(text)) toast(`body: ${obj.name}`);
-        else toast('that .obj has no faces');
-      });
-      return;
-    }
-    // a session file, as ⌘S writes it
-    const json = dropped.find((f) => /\.json$/i.test(f.name) || f.type.includes('json'));
-    if (json) {
-      e.preventDefault();
-      json.text().then((text) => {
-        if (!pasteState(text)) toast('that json is not a session file');
-      });
-      return;
-    }
-    const file = dropped.find((f) => f.type.startsWith('image/'));
-    if (!file) return;
-    e.preventDefault();
-    // the same name and size is a reload of the same photo: it keeps its pairs
-    const key = file.name + ':' + file.size;
-    const same = key === S.refImageKey;
-    S.refImageKey = key;
-    if (!same) {
-      clearPairs();
-      overlayBlend.value = 100;
-      applyOverlayBlend();
-    }
-    setOverlay(file, same);
-    idbPut('ref-image', file, 'app');
-    saveAlign();
+    if (loadFiles(e.dataTransfer ? e.dataTransfer.files : [])) e.preventDefault();
   });
+};
+// dropped or pasted; false when none of them is a kind we take
+const loadFiles = (files) => {
+  files = [...files];
+  const gpx = files.find((f) => /\.gpx$/i.test(f.name));
+  if (gpx) {
+    loadGpxFile(gpx);
+    return true;
+  }
+  const obj = files.find((f) => /\.obj$/i.test(f.name));
+  if (obj) {
+    obj.text().then((text) => {
+      if (setBodyMesh(text)) toast(`body: ${obj.name}`);
+      else toast('that .obj has no faces');
+    });
+    return true;
+  }
+  // a session file, as ⌘S writes it
+  const json = files.find((f) => /\.json$/i.test(f.name) || f.type.includes('json'));
+  if (json) {
+    json.text().then((text) => {
+      if (!pasteState(text)) toast('that json is not a session file');
+    });
+    return true;
+  }
+  const file = files.find((f) => f.type.startsWith('image/'));
+  if (!file) return false;
+  // the same name and size is a reload of the same photo: it keeps its pairs
+  const key = file.name + ':' + file.size;
+  const same = key === S.refImageKey;
+  S.refImageKey = key;
+  if (!same) {
+    clearPairs();
+    overlayBlend.value = 100;
+    applyOverlayBlend();
+  }
+  setOverlay(file, same);
+  idbPut('ref-image', file, 'app');
+  saveAlign();
+  return true;
 };
 
 // --- move a session between origins ---------------------------------------
@@ -194,6 +195,11 @@ const initSession = () => {
   });
   addEventListener('paste', (e) => {
     const t = e.target;
+    // before the text: a file copied in the finder brings its name as text too
+    if (e.clipboardData && loadFiles(e.clipboardData.files)) {
+      e.preventDefault();
+      return;
+    }
     const text = e.clipboardData && e.clipboardData.getData('text/plain');
     if (!text) return;
     // the place search takes a street view link too
